@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#faf7f0">
+<title>Idea Generator</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: #faf7f0;
+    color: #191919;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* ---- drifting stage ---- */
+  #stage {
+    position: fixed; inset: 0;
+    overflow: hidden;
+  }
+  .word {
+    position: absolute;
+    left: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 400;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
+    animation-name: drift;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+    will-change: transform;
+  }
+  @keyframes drift {
+    from { transform: translateX(-35vw); }
+    to   { transform: translateX(115vw); }
+  }
+  #stage.paused .word { animation-play-state: paused; }
+  .word.fly {
+    transition: transform .25s ease, opacity .25s ease;
+    transform: scale(1.25);
+    opacity: 0 !important;
+  }
+
+  /* ---- header ---- */
+  header {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: max(16px, env(safe-area-inset-top)) 20px 0;
+    pointer-events: none; z-index: 5;
+  }
+  header h1 {
+    font-size: 12px; font-weight: 600;
+    letter-spacing: .22em; text-transform: uppercase;
+    color: #191919;
+  }
+  header p {
+    margin-top: 6px; font-size: 13px; color: #8a8378;
+    animation: fadeHint 1s ease 7s forwards;
+  }
+  @keyframes fadeHint { to { opacity: 0; } }
+
+  /* ---- caught / combo ---- */
+  #caught-zone {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+    padding: 0 16px calc(12px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    pointer-events: none;
+  }
+  #combo {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(24px, 6vw, 40px);
+    color: #bc4b1f; text-align: center;
+    min-height: 1.2em;
+  }
+  #combo .q { color: #8a8378; font-size: .55em; }
+  #tray { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; pointer-events: auto; }
+  .chip {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 17px;
+    background: #fff; color: #bc4b1f;
+    border: 1px solid #e5ddd0; border-radius: 999px;
+    padding: 6px 14px; cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0,0,0,.06);
+  }
+  .chip small { color: #b8b0a2; margin-left: 6px; font-family: sans-serif; font-size: 12px; }
+
+  /* ---- controls ---- */
+  #controls {
+    display: flex; gap: 8px; align-items: center;
+    width: 100%; max-width: 720px;
+    pointer-events: auto;
+  }
+  #packs {
+    display: flex; gap: 6px; overflow-x: auto; flex: 1;
+    scrollbar-width: none; padding-bottom: 2px;
+  }
+  #packs::-webkit-scrollbar { display: none; }
+  .pack {
+    flex: 0 0 auto;
+    font-size: 12.5px; font-weight: 600;
+    color: #6b6357; background: transparent;
+    border: 1px solid #ddd5c6; border-radius: 999px;
+    padding: 7px 12px; cursor: pointer; white-space: nowrap;
+  }
+  .pack.active { background: #191919; color: #faf7f0; border-color: #191919; }
+  .btn {
+    flex: 0 0 auto;
+    font-size: 12.5px; font-weight: 600;
+    color: #191919; background: #fff;
+    border: 1px solid #ddd5c6; border-radius: 999px;
+    padding: 7px 14px; cursor: pointer; white-space: nowrap;
+    box-shadow: 0 1px 3px rgba(0,0,0,.06);
+  }
+  .btn.primary { background: #bc4b1f; border-color: #bc4b1f; color: #fff; }
+</style>
+</head>
+<body>
+  <div id="stage"></div>
+
+  <header>
+    <h1>Idea Generator</h1>
+    <p>Tap a word to catch it &mdash; catch two and see what they make.</p>
+  </header>
+
+  <div id="caught-zone">
+    <div id="combo"></div>
+    <div id="tray"></div>
+    <div id="controls">
+      <div id="packs"></div>
+      <button class="btn primary" id="sparkBtn" type="button">Spark</button>
+      <button class="btn" id="pauseBtn" type="button">Pause</button>
+      <button class="btn" id="clearBtn" type="button">Clear</button>
+    </div>
+  </div>
+
+<script>
+  var PACKS = {
+    business: ["solar","tiffin","kirana","franchise","subscription","laundry","storage","repair","tutoring","gardening","pet care","senior care","wedding","photography","printing","delivery","warehouse","marketplace","membership","workshop","studio","clinic","cafe","cloud kitchen","vending","recycling","rental","co-working","logistics","packaging","farming","salon","bakery","tailor","tour guide"],
+    money: ["savings","loan","credit","interest","dividend","gold","mutual fund","insurance","tax","pension","cashback","wallet","UPI","IPO","bond","SIP","rent","EMI","budget","forex","refund","discount","auction","pawn","chits"],
+    travel: ["train","homestay","backpack","ferry","trek","beach","mountain","desert","island","visa","passport","hostel","camping","cruise","road trip","village","fort","temple","market","festival","sunrise","monsoon","island hop","night bus"],
+    food: ["thali","biryani","dosa","filter coffee","street food","pickle","ghee","millet","jaggery","chaat","kebab","spice","mango","coconut","seafood","breakfast","midnight snack","lunchbox","chai","sugarcane","jackfruit","banana leaf","tandoor","jalebi"],
+    tech: ["app","AI","chatbot","drone","sensor","GPS","QR","cloud","API","automation","robot","wearable","battery","EV","dashboard","notification","search","map","voice","offline","camera","printer","router","solar panel"],
+    everyday: ["monsoon","morning","sleep","walk","cycle","umbrella","school","hospital","park","library","gym","mirror","key","clock","window","door","roof","garden","river","bridge","ticket","queue","birthday","newspaper","radio","lantern","kite","swing"]
+  };
+  var PACK_LABELS = { all: "Everything", business: "Business", money: "Money", travel: "Travel", food: "Food", tech: "Tech", everyday: "Everyday" };
+
+  var stage = document.getElementById("stage");
+  var comboEl = document.getElementById("combo");
+  var trayEl = document.getElementById("tray");
+  var packsEl = document.getElementById("packs");
+  var pauseBtn = document.getElementById("pauseBtn");
+
+  var currentPack = "all";
+  var caught = [];
+  var paused = false;
+  var MAX_WORDS = window.innerWidth < 600 ? 12 : 16;
+
+  function pool() {
+    if (currentPack === "all") {
+      var all = [];
+      Object.keys(PACKS).forEach(function (k) { all = all.concat(PACKS[k]); });
+      return all;
+    }
+    return PACKS[currentPack];
+  }
+
+  function pickWord() {
+    var words = pool();
+    return words[Math.floor(Math.random() * words.length)];
+  }
+
+  function spawnWord() {
+    if (paused) return;
+    if (stage.querySelectorAll(".word").length >= MAX_WORDS) return;
+    var el = document.createElement("span");
+    el.className = "word";
+    var text = pickWord();
+    el.textContent = text;
+    var huge = Math.random() < 0.15;
+    var size = huge ? 72 + Math.random() * 38 : 14 + Math.random() * 50;
+    el.style.fontSize = Math.round(size) + "px";
+    el.style.top = (4 + Math.random() * 78) + "vh";
+    var dur = 16 + Math.random() * 26;
+    el.style.animationDuration = dur.toFixed(1) + "s";
+    el.style.animationDelay = (-Math.random() * dur * 0.7).toFixed(1) + "s";
+    el.style.opacity = (0.35 + Math.random() * 0.55).toFixed(2);
+    el.addEventListener("click", function () { catchWord(text, el); });
+    el.addEventListener("animationend", function () { el.remove(); });
+    stage.appendChild(el);
+  }
+
+  function catchWord(text, el) {
+    if (el) {
+      el.classList.add("fly");
+      setTimeout(function () { el.remove(); }, 260);
+    }
+    if (caught.indexOf(text) !== -1) return;
+    caught.push(text);
+    if (caught.length > 3) caught.shift();
+    renderCaught();
+  }
+
+  function renderCaught() {
+    trayEl.innerHTML = "";
+    caught.forEach(function (w) {
+      var chip = document.createElement("span");
+      chip.className = "chip";
+      chip.textContent = w;
+      var x = document.createElement("small");
+      x.textContent = "\u00d7";
+      chip.appendChild(x);
+      chip.addEventListener("click", function () {
+        caught = caught.filter(function (c) { return c !== w; });
+        renderCaught();
+      });
+      trayEl.appendChild(chip);
+    });
+    if (caught.length >= 2) {
+      comboEl.innerHTML = "";
+      comboEl.appendChild(document.createTextNode(caught.join(" + ")));
+      var q = document.createElement("span");
+      q.className = "q";
+      q.textContent = "  \u2014  what could this become?";
+      comboEl.appendChild(q);
+    } else {
+      comboEl.textContent = "";
+    }
+  }
+
+  function spark() {
+    var a = pickWord(), b = pickWord();
+    var guard = 0;
+    while (b === a && guard++ < 10) b = pickWord();
+    caught = [a, b];
+    renderCaught();
+  }
+
+  function togglePause() {
+    paused = !paused;
+    stage.classList.toggle("paused", paused);
+    pauseBtn.textContent = paused ? "Play" : "Pause";
+  }
+
+  function buildPacks() {
+    Object.keys(PACK_LABELS).forEach(function (key) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "pack" + (key === currentPack ? " active" : "");
+      b.textContent = PACK_LABELS[key];
+      b.addEventListener("click", function () {
+        currentPack = key;
+        packsEl.querySelectorAll(".pack").forEach(function (p) { p.classList.remove("active"); });
+        b.classList.add("active");
+      });
+      packsEl.appendChild(b);
+    });
+  }
+
+  document.getElementById("sparkBtn").addEventListener("click", spark);
+  pauseBtn.addEventListener("click", togglePause);
+  document.getElementById("clearBtn").addEventListener("click", function () {
+    caught = [];
+    renderCaught();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.code === "Space") { e.preventDefault(); togglePause(); }
+    if (e.key === "s" || e.key === "S") spark();
+  });
+
+  buildPacks();
+  for (var i = 0; i < 8; i++) spawnWord();
+  setInterval(spawnWord, 1100);
+</script>
+</body>
+</html>
