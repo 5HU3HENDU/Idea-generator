@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.1 dense -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -157,7 +158,34 @@
   var currentPack = "all";
   var caught = [];
   var paused = false;
-  var MAX_WORDS = window.innerWidth < 600 ? 12 : 16;
+  var MAX_WORDS = window.innerWidth < 600 ? 26 : 36;
+
+  /* Lanes: split the stage into horizontal bands so words cover the
+     screen evenly instead of clumping with empty gaps. */
+  var LANES = { height: 58, top: 64, count: 4, busy: {} };
+  function computeLanes() {
+    var top = 64;
+    var bottom = window.innerHeight - 180;
+    var usable = Math.max(200, bottom - top);
+    LANES.top = top;
+    LANES.count = Math.max(4, Math.floor(usable / LANES.height));
+    LANES.busy = {};
+  }
+  function takeLane() {
+    if (Object.keys(LANES.busy).length < LANES.count) {
+      var lane = -1, tries = 0;
+      do { lane = Math.floor(Math.random() * LANES.count); tries++; }
+      while (LANES.busy[lane] && tries < 20);
+      LANES.busy[lane] = true;
+      return lane;
+    }
+    return Math.floor(Math.random() * LANES.count);
+  }
+  function freeLane(el) {
+    var lane = parseInt(el.getAttribute("data-lane"), 10);
+    if (!isNaN(lane)) delete LANES.busy[lane];
+    el.remove();
+  }
 
   function pool() {
     if (currentPack === "all") {
@@ -180,23 +208,27 @@
     el.className = "word";
     var text = pickWord();
     el.textContent = text;
-    var huge = Math.random() < 0.15;
-    var size = huge ? 72 + Math.random() * 38 : 14 + Math.random() * 50;
+    var r = Math.random();
+    var size = r < 0.15 ? 10 + Math.random() * 6
+             : r < 0.85 ? 16 + Math.random() * 40
+             : 64 + Math.random() * 40;
     el.style.fontSize = Math.round(size) + "px";
-    el.style.top = (4 + Math.random() * 78) + "vh";
-    var dur = 16 + Math.random() * 26;
+    var lane = takeLane();
+    el.setAttribute("data-lane", lane);
+    el.style.top = Math.round(LANES.top + lane * LANES.height + Math.random() * 8) + "px";
+    var dur = 12 + Math.random() * 14;
     el.style.animationDuration = dur.toFixed(1) + "s";
     el.style.animationDelay = (-Math.random() * dur * 0.7).toFixed(1) + "s";
-    el.style.opacity = (0.35 + Math.random() * 0.55).toFixed(2);
+    el.style.opacity = (0.45 + Math.random() * 0.5).toFixed(2);
     el.addEventListener("click", function () { catchWord(text, el); });
-    el.addEventListener("animationend", function () { el.remove(); });
+    el.addEventListener("animationend", function () { freeLane(el); });
     stage.appendChild(el);
   }
 
   function catchWord(text, el) {
     if (el) {
       el.classList.add("fly");
-      setTimeout(function () { el.remove(); }, 260);
+      setTimeout(function () { freeLane(el); }, 260);
     }
     if (caught.indexOf(text) !== -1) return;
     caught.push(text);
@@ -270,10 +302,12 @@
     if (e.code === "Space") { e.preventDefault(); togglePause(); }
     if (e.key === "s" || e.key === "S") spark();
   });
+  window.addEventListener("resize", computeLanes);
 
+  computeLanes();
   buildPacks();
-  for (var i = 0; i < 8; i++) spawnWord();
-  setInterval(spawnWord, 1100);
+  for (var i = 0; i < 18; i++) spawnWord();
+  setInterval(spawnWord, 500);
 </script>
 </body>
 </html>
